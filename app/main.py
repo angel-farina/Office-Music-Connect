@@ -37,6 +37,8 @@ browser = ChromePlaywrightAdapter(
     settings.chrome_cdp_url,
     settings.chrome_music_url,
     foreground_url=main_tab_url,
+    volume=main_tab_settings.get_locked_volume(),
+    on_volume_set=main_tab_settings.set_locked_volume,
 )
 player = PlayerService(browser, events)
 queue = QueueService(settings.database_path, events)

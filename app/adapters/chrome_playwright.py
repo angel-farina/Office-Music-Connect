@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import math
+from typing import Callable
 from urllib.parse import parse_qs, urlparse
 
 from playwright.async_api import (
@@ -20,14 +21,22 @@ LOGGER = logging.getLogger(__name__)
 
 
 class ChromePlaywrightAdapter(BrowserAdapter):
-    def __init__(self, cdp_url: str, music_url: str, foreground_url: str | None = None):
+    def __init__(
+        self,
+        cdp_url: str,
+        music_url: str,
+        foreground_url: str | None = None,
+        volume: int | None = None,
+        on_volume_set: Callable[[int], None] | None = None,
+    ):
         self.cdp_url = cdp_url
         self.music_url = music_url
         self.foreground_url = foreground_url
         self._playwright = None
         self._browser: Browser | None = None
         self._page: Page | None = None
-        self._volume: int | None = None
+        self._volume: int | None = volume
+        self._on_volume_set = on_volume_set
         self._retry_delay = 1
 
     async def connect(self) -> bool:
@@ -317,6 +326,8 @@ class ChromePlaywrightAdapter(BrowserAdapter):
     async def set_volume(self, volume: int) -> PlayerState:
         volume = max(0, min(100, volume))
         self._volume = volume
+        if self._on_volume_set:
+            self._on_volume_set(volume)
         page = await self._ensure_page()
         await self._apply_volume(page, volume)
         state = await self.get_state()

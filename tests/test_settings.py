@@ -93,6 +93,13 @@ def test_settings_api_rejects_youtube_music_as_main_tab(tmp_path):
     assert settings_service.get_main_tab_url("https://example.com/") == "https://example.com/"
 
 
+def test_locked_volume_persists_between_service_instances(tmp_path):
+    database = tmp_path / "app.sqlite3"
+    MainTabSettingsService(database).set_locked_volume(35)
+
+    assert MainTabSettingsService(database).get_locked_volume() == 35
+
+
 def test_chrome_updates_existing_primary_tab(tmp_path):
     adapter = ChromePlaywrightAdapter(
         "http://127.0.0.1:9222",
