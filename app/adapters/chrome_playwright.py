@@ -37,6 +37,8 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         self._page: Page | None = None
         self._volume: int | None = volume
         self._on_volume_set = on_volume_set
+        # YouTube Music puede reescalar el valor fijado; se compara contra lo que quedo realmente aplicado.
+        self._applied_media_volume: int | None = None
         self._retry_delay = 1
 
     async def connect(self) -> bool:
@@ -230,22 +232,20 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         except Exception:
             return PlayerState(connected=await self.connect(), is_playing=False, updated_at=utc_now())
 
-        if (
-            self._volume is not None
-            and snapshot["volume"] is not None
-            and snapshot["volume"] != self._volume
-        ):
-            try:
-                await self._apply_volume(page, self._volume)
-                LOGGER.warning(
-                    "Volumen de YouTube Music corregido: leido %s%%, fijado %s%%",
-                    snapshot["volume"],
-                    self._volume,
-                )
-            except PlaywrightError as exc:
-                LOGGER.warning("No se pudo restaurar el volumen fijado: %s", exc)
-            else:
-                snapshot["volume"] = self._volume
+        if self._volume is not None and snapshot["volume"] is not None:
+            if snapshot["volume"] != self._applied_media_volume:
+                try:
+                    applied = await self._apply_volume(page, self._volume)
+                    LOGGER.warning(
+                        "Volumen de YouTube Music corregido: leido %s%%, fijado %s%%, resultante %s%%",
+                        snapshot["volume"],
+                        self._volume,
+                        applied,
+                    )
+                    self._applied_media_volume = applied
+                except PlaywrightError as exc:
+                    LOGGER.warning("No se pudo restaurar el volumen fijado: %s", exc)
+            snapshot = {**snapshot, "volume": self._volume}
 
         is_playing = snapshot["is_playing"]
         if is_playing is None:
@@ -334,7 +334,7 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         if self._on_volume_set:
             self._on_volume_set(volume)
         page = await self._ensure_page()
-        await self._apply_volume(page, volume)
+        self._applied_media_volume = await self._apply_volume(page, volume)
         state = await self.get_state()
         state.volume = self._volume
         return state
@@ -380,7 +380,7 @@ class ChromePlaywrightAdapter(BrowserAdapter):
             await asyncio.sleep(1)
             state = await self.play()
             if self._volume is not None:
-                await self._apply_volume(page, self._volume)
+                self._applied_media_volume = await self._apply_volume(page, self._volume)
                 state = await self.get_state()
             return state
         finally:
@@ -418,9 +418,9 @@ class ChromePlaywrightAdapter(BrowserAdapter):
             LOGGER.error("No se pudo restaurar la pestaña de Uptime Kuma: %s", exc)
 
     @staticmethod
-    async def _apply_volume(page: Page, volume: int) -> None:
-        await page.evaluate(
-            """volume => {
+    async def _apply_volume(page: Page, volume: int) -> int | None:
+        return await page.evaluate(
+            """async volume => {
                 const slider = document.querySelector('#volume-slider');
                 if (slider) {
                     slider.value = volume;
@@ -429,6 +429,8 @@ class ChromePlaywrightAdapter(BrowserAdapter):
                 }
                 const media = document.querySelector('video, audio');
                 if (media) media.volume = volume / 100;
+                await new Promise(resolve => setTimeout(resolve, 300));
+                return media ? Math.round(media.volume * 100) : null;
             }""",
             volume,
         )
