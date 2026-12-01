@@ -20,8 +20,6 @@ El volumen se puede cambiar desde la interfaz o desde el slider de YouTube Music
 - Google Chrome (el backend inicia la instancia dedicada con CDP en loopback)
 - YouTube Music Premium iniciado manualmente en el perfil dedicado
 
-No instalar nada en la mini PC hasta autorizar el despliegue.
-
 ## Desarrollo
 
 Desde Git Bash en Windows, ejecuta `bash start.sh`. En el primer inicio crea `.venv` e instala las dependencias si faltan. Si no existe `.env`, crea una copia de `.env.example`; configura `APP_ACCESS_TOKEN` y `APP_SECRET_KEY` antes de volver a iniciar.
