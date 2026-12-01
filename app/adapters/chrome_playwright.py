@@ -211,6 +211,7 @@ class ChromePlaywrightAdapter(BrowserAdapter):
                         mediaElements.find(element => element.readyState > 0) ||
                         mediaElements[0] ||
                         null;
+                    const slider = document.querySelector('#volume-slider');
                     const button = document.querySelector('#play-pause-button');
                     const time = document.querySelector('.time-info')?.textContent || '';
                     return {
@@ -224,7 +225,9 @@ class ChromePlaywrightAdapter(BrowserAdapter):
                         button_label: button?.getAttribute('aria-label') || '',
                         position: media ? media.currentTime : null,
                         duration: media && Number.isFinite(media.duration) ? media.duration : null,
-                        volume: media ? Math.round(media.volume * 100) : null,
+                        volume: Number.isFinite(Number(slider?.value))
+                            ? Math.round(Number(slider.value))
+                            : media ? Math.round(media.volume * 100) : null,
                         time
                     };
                 }"""
@@ -427,9 +430,14 @@ class ChromePlaywrightAdapter(BrowserAdapter):
                     slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
                     slider.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
                 }
-                const media = document.querySelector('video, audio');
-                if (media) media.volume = volume / 100;
+                else {
+                    const media = document.querySelector('video, audio');
+                    if (media) media.volume = volume / 100;
+                }
                 await new Promise(resolve => setTimeout(resolve, 300));
+                const current = document.querySelector('#volume-slider');
+                if (current) return Math.round(Number(current.value));
+                const media = document.querySelector('video, audio');
                 return media ? Math.round(media.volume * 100) : null;
             }""",
             volume,
