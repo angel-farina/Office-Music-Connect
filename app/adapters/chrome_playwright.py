@@ -237,6 +237,11 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         ):
             try:
                 await self._apply_volume(page, self._volume)
+                LOGGER.warning(
+                    "Volumen de YouTube Music corregido: leido %s%%, fijado %s%%",
+                    snapshot["volume"],
+                    self._volume,
+                )
             except PlaywrightError as exc:
                 LOGGER.warning("No se pudo restaurar el volumen fijado: %s", exc)
             else:
