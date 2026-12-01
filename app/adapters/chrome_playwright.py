@@ -37,8 +37,6 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         self._page: Page | None = None
         self._volume: int | None = volume
         self._on_volume_set = on_volume_set
-        # YouTube Music puede reescalar el valor fijado; se compara contra lo que quedo realmente aplicado.
-        self._applied_media_volume: int | None = None
         self._retry_delay = 1
 
     async def connect(self) -> bool:
@@ -235,20 +233,8 @@ class ChromePlaywrightAdapter(BrowserAdapter):
         except Exception:
             return PlayerState(connected=await self.connect(), is_playing=False, updated_at=utc_now())
 
-        if self._volume is not None and snapshot["volume"] is not None:
-            if snapshot["volume"] != self._applied_media_volume:
-                try:
-                    applied = await self._apply_volume(page, self._volume)
-                    LOGGER.warning(
-                        "Volumen de YouTube Music corregido: leido %s%%, fijado %s%%, resultante %s%%",
-                        snapshot["volume"],
-                        self._volume,
-                        applied,
-                    )
-                    self._applied_media_volume = applied
-                except PlaywrightError as exc:
-                    LOGGER.warning("No se pudo restaurar el volumen fijado: %s", exc)
-            snapshot = {**snapshot, "volume": self._volume}
+        if snapshot["volume"] is not None and snapshot["volume"] != self._volume:
+            self._remember_volume(snapshot["volume"])
 
         is_playing = snapshot["is_playing"]
         if is_playing is None:
@@ -331,15 +317,19 @@ class ChromePlaywrightAdapter(BrowserAdapter):
             raise RuntimeError("No se pudo volver al tema anterior")
         return await self.get_state()
 
-    async def set_volume(self, volume: int) -> PlayerState:
-        volume = max(0, min(100, volume))
+    def _remember_volume(self, volume: int) -> None:
         self._volume = volume
         if self._on_volume_set:
             self._on_volume_set(volume)
+
+    async def set_volume(self, volume: int) -> PlayerState:
+        volume = max(0, min(100, volume))
+        self._remember_volume(volume)
         page = await self._ensure_page()
-        self._applied_media_volume = await self._apply_volume(page, volume)
+        applied = await self._apply_volume(page, volume)
+        if applied is not None:
+            self._remember_volume(applied)
         state = await self.get_state()
-        state.volume = self._volume
         return state
 
     async def seek(self, position_seconds: float) -> PlayerState:
@@ -383,7 +373,7 @@ class ChromePlaywrightAdapter(BrowserAdapter):
             await asyncio.sleep(1)
             state = await self.play()
             if self._volume is not None:
-                self._applied_media_volume = await self._apply_volume(page, self._volume)
+                await self._apply_volume(page, self._volume)
                 state = await self.get_state()
             return state
         finally:

@@ -37,10 +37,10 @@ def test_player_state_reads_media_playing_and_volume():
     assert state.current_track.thumbnail_url == "https://example.com/cover.jpg"
 
 
-def test_player_state_restores_volume_selected_in_app():
+def test_player_state_adopts_volume_changed_in_youtube_music():
     adapter = ChromePlaywrightAdapter("http://127.0.0.1:9222", "https://music.youtube.com/")
     adapter._volume = 65
-    adapter._apply_volume = AsyncMock(return_value=24)
+    adapter._apply_volume = AsyncMock()
     page = Mock()
     page.url = "https://music.youtube.com/watch?v=track-id"
     page.evaluate = AsyncMock(
@@ -60,12 +60,9 @@ def test_player_state_restores_volume_selected_in_app():
 
     state = asyncio.run(adapter.get_state())
 
-    adapter._apply_volume.assert_awaited_once_with(page, 65)
-    assert state.volume == 65
-
-    asyncio.run(adapter.get_state())
-
-    adapter._apply_volume.assert_awaited_once()
+    adapter._apply_volume.assert_not_awaited()
+    assert state.volume == 24
+    assert adapter._volume == 24
 
 
 def test_player_state_builds_thumbnail_fallback_from_video_id():
